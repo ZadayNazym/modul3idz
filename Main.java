@@ -1,231 +1,255 @@
-import java.util.Scanner;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.*;
 
-interface IVehicle {
-    void drive();
-    void refuel();
-}
+// ===== SINGLETON =========
 
+class ConfigurationManager {
 
-class Car implements IVehicle {
-    private String brand;
-    private String model;
-    private String fuelType;
+    private static volatile ConfigurationManager instance;
+    private Map<String, String> settings;
 
-    public Car(String brand, String model, String fuelType) {
-        this.brand = brand;
-        this.model = model;
-        this.fuelType = fuelType;
+    private ConfigurationManager() {
+        settings = new HashMap<>();
     }
 
-    @Override
-    public void drive() {
-        System.out.println("Автомобиль " + brand + " " + model + " едет.");
+    public static ConfigurationManager getInstance() {
+        if (instance == null) {
+            synchronized (ConfigurationManager.class) {
+                if (instance == null) {
+                    instance = new ConfigurationManager();
+                }
+            }
+        }
+        return instance;
     }
 
-    @Override
-    public void refuel() {
-        System.out.println("Заправка автомобиля топливом: " + fuelType);
-    }
-}
-
-class Motorcycle implements IVehicle {
-    private String type;
-    private int engineVolume;
-
-    public Motorcycle(String type, int engineVolume) {
-        this.type = type;
-        this.engineVolume = engineVolume;
+    public void setSetting(String key, String value) {
+        settings.put(key, value);
     }
 
-    @Override
-    public void drive() {
-        System.out.println("Мотоцикл типа " + type + " едет.");
+    public String getSetting(String key) {
+        if (!settings.containsKey(key))
+            throw new RuntimeException("Setting not found: " + key);
+        return settings.get(key);
     }
 
-    @Override
-    public void refuel() {
-        System.out.println("Заправка мотоцикла. Объем двигателя: " + engineVolume + " см³");
-    }
-}
-
-class Truck implements IVehicle {
-    private int loadCapacity;
-    private int axles;
-
-    public Truck(int loadCapacity, int axles) {
-        this.loadCapacity = loadCapacity;
-        this.axles = axles;
+    public void saveToFile(String path) throws IOException {
+        try (BufferedWriter writer = new BufferedWriter(new FileWriter(path))) {
+            for (Map.Entry<String, String> entry : settings.entrySet()) {
+                writer.write(entry.getKey() + "=" + entry.getValue());
+                writer.newLine();
+            }
+        }
     }
 
-    @Override
-    public void drive() {
-        System.out.println("Грузовик грузоподъемностью " + loadCapacity + " кг едет.");
-    }
+    public void loadFromFile(String path) throws IOException {
+        File file = new File(path);
+        if (!file.exists())
+            throw new FileNotFoundException("Config file not found");
 
-    @Override
-    public void refuel() {
-        System.out.println("Заправка грузовика. Количество осей: " + axles);
+        try (BufferedReader reader = new BufferedReader(new FileReader(path))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                String[] parts = line.split("=");
+                if (parts.length == 2)
+                    settings.put(parts[0], parts[1]);
+            }
+        }
     }
 }
 
+// ===== BUILDER ============
 
-class Bus implements IVehicle {
-    private int seats;
-    private String routeType;
+class Report {
+    private String header;
+    private String content;
+    private String footer;
 
-    public Bus(int seats, String routeType) {
-        this.seats = seats;
-        this.routeType = routeType;
-    }
-
-    @Override
-    public void drive() {
-        System.out.println("Автобус на маршруте типа: " + routeType + " едет.");
-    }
+    public void setHeader(String header) { this.header = header; }
+    public void setContent(String content) { this.content = content; }
+    public void setFooter(String footer) { this.footer = footer; }
 
     @Override
-    public void refuel() {
-        System.out.println("Заправка автобуса. Количество мест: " + seats);
+    public String toString() {
+        return header + "\n" + content + "\n" + footer;
     }
 }
 
-
-abstract class VehicleFactory {
-    public abstract IVehicle createVehicle();
+interface IReportBuilder {
+    void setHeader(String header);
+    void setContent(String content);
+    void setFooter(String footer);
+    Report getReport();
 }
 
+class TextReportBuilder implements IReportBuilder {
+    private Report report = new Report();
 
-class CarFactory extends VehicleFactory {
-    private String brand;
-    private String model;
-    private String fuelType;
+    public void setHeader(String header) {
+        report.setHeader("*** " + header + " ***");
+    }
 
-    public CarFactory(String brand, String model, String fuelType) {
-        this.brand = brand;
-        this.model = model;
-        this.fuelType = fuelType;
+    public void setContent(String content) {
+        report.setContent(content);
+    }
+
+    public void setFooter(String footer) {
+        report.setFooter("--- " + footer + " ---");
+    }
+
+    public Report getReport() {
+        return report;
+    }
+}
+
+class HtmlReportBuilder implements IReportBuilder {
+    private Report report = new Report();
+
+    public void setHeader(String header) {
+        report.setHeader("<h1>" + header + "</h1>");
+    }
+
+    public void setContent(String content) {
+        report.setContent("<p>" + content + "</p>");
+    }
+
+    public void setFooter(String footer) {
+        report.setFooter("<footer>" + footer + "</footer>");
+    }
+
+    public Report getReport() {
+        return report;
+    }
+}
+
+class ReportDirector {
+    public void constructReport(IReportBuilder builder) {
+        builder.setHeader("Monthly Report");
+        builder.setContent("Sales increased by 20%");
+        builder.setFooter("End of report");
+    }
+}
+
+// ==========================
+// ===== PROTOTYPE =========
+// ==========================
+
+class Product implements Cloneable {
+    String name;
+    double price;
+    int quantity;
+
+    public Product(String name, double price, int quantity) {
+        this.name = name;
+        this.price = price;
+        this.quantity = quantity;
     }
 
     @Override
-    public IVehicle createVehicle() {
-        return new Car(brand, model, fuelType);
+    protected Product clone() {
+        return new Product(name, price, quantity);
     }
 }
 
-class MotorcycleFactory extends VehicleFactory {
-    private String type;
-    private int engineVolume;
+class Discount implements Cloneable {
+    String description;
+    double amount;
 
-    public MotorcycleFactory(String type, int engineVolume) {
-        this.type = type;
-        this.engineVolume = engineVolume;
+    public Discount(String description, double amount) {
+        this.description = description;
+        this.amount = amount;
     }
 
     @Override
-    public IVehicle createVehicle() {
-        return new Motorcycle(type, engineVolume);
+    protected Discount clone() {
+        return new Discount(description, amount);
     }
 }
 
-class TruckFactory extends VehicleFactory {
-    private int loadCapacity;
-    private int axles;
+class Order implements Cloneable {
+    List<Product> products = new ArrayList<>();
+    List<Discount> discounts = new ArrayList<>();
+    double deliveryCost;
+    String paymentMethod;
 
-    public TruckFactory(int loadCapacity, int axles) {
-        this.loadCapacity = loadCapacity;
-        this.axles = axles;
+    public double getTotalPrice() {
+        double total = deliveryCost;
+
+        for (Product p : products)
+            total += p.price * p.quantity;
+
+        for (Discount d : discounts)
+            total -= d.amount;
+
+        return total;
     }
 
     @Override
-    public IVehicle createVehicle() {
-        return new Truck(loadCapacity, axles);
+    protected Order clone() {
+        Order cloned = new Order();
+        cloned.deliveryCost = deliveryCost;
+        cloned.paymentMethod = paymentMethod;
+
+        for (Product p : products)
+            cloned.products.add(p.clone());
+
+        for (Discount d : discounts)
+            cloned.discounts.add(d.clone());
+
+        return cloned;
     }
 }
 
-class BusFactory extends VehicleFactory {
-    private int seats;
-    private String routeType;
-
-    public BusFactory(int seats, String routeType) {
-        this.seats = seats;
-        this.routeType = routeType;
-    }
-
-    @Override
-    public IVehicle createVehicle() {
-        return new Bus(seats, routeType);
-    }
-}
 
 public class Main {
-    public static void main(String[] args) {
-        Scanner sc = new Scanner(System.in);
 
-        System.out.println("Выберите тип транспорта:");
-        System.out.println("1 - Автомобиль");
-        System.out.println("2 - Мотоцикл");
-        System.out.println("3 - Грузовик");
-        System.out.println("4 - Автобус");
+    public static void main(String[] args) throws Exception {
 
-        int choice = sc.nextInt();
-        sc.nextLine();
+        System.out.println("===== SINGLETON TEST =====");
 
-        VehicleFactory factory = null;
+        Runnable task = () -> {
+            ConfigurationManager config = ConfigurationManager.getInstance();
+            System.out.println("Instance hash: " + config.hashCode());
+        };
 
-        switch (choice) {
-            case 1 -> {
-                System.out.print("Введите марку: ");
-                String brand = sc.nextLine();
+        ExecutorService executor = Executors.newFixedThreadPool(3);
+        executor.execute(task);
+        executor.execute(task);
+        executor.execute(task);
+        executor.shutdown();
 
-                System.out.print("Введите модель: ");
-                String model = sc.nextLine();
+        ConfigurationManager config = ConfigurationManager.getInstance();
+        config.setSetting("language", "Java");
+        config.saveToFile("config.txt");
 
-                System.out.print("Введите тип топлива: ");
-                String fuel = sc.nextLine();
+        System.out.println("\n===== BUILDER TEST =====");
 
-                factory = new CarFactory(brand, model, fuel);
-            }
+        ReportDirector director = new ReportDirector();
 
-            case 2 -> {
-                System.out.print("Введите тип мотоцикла (спорт / турист): ");
-                String type = sc.nextLine();
+        IReportBuilder textBuilder = new TextReportBuilder();
+        director.constructReport(textBuilder);
+        System.out.println("TEXT REPORT:");
+        System.out.println(textBuilder.getReport());
 
-                System.out.print("Введите объем двигателя (см³): ");
-                int volume = sc.nextInt();
+        IReportBuilder htmlBuilder = new HtmlReportBuilder();
+        director.constructReport(htmlBuilder);
+        System.out.println("\nHTML REPORT:");
+        System.out.println(htmlBuilder.getReport());
 
-                factory = new MotorcycleFactory(type, volume);
-            }
+        System.out.println("\n===== PROTOTYPE TEST =====");
 
-            case 3 -> {
-                System.out.print("Введите грузоподъемность (кг): ");
-                int load = sc.nextInt();
+        Order original = new Order();
+        original.deliveryCost = 10;
+        original.paymentMethod = "Credit Card";
+        original.products.add(new Product("Laptop", 1000, 1));
+        original.discounts.add(new Discount("Promo", 50));
 
-                System.out.print("Введите количество осей: ");
-                int axles = sc.nextInt();
+        Order cloned = original.clone();
+        cloned.paymentMethod = "PayPal";
+        cloned.products.get(0).quantity = 2;
 
-                factory = new TruckFactory(load, axles);
-            }
-
-            case 4 -> {
-                System.out.print("Введите количество мест: ");
-                int seats = sc.nextInt();
-                sc.nextLine();
-
-                System.out.print("Введите тип маршрута (городской / междугородний): ");
-                String route = sc.nextLine();
-
-                factory = new BusFactory(seats, route);
-            }
-
-            default -> System.out.println("Неверный выбор.");
-        }
-
-        if (factory != null) {
-            IVehicle vehicle = factory.createVehicle();
-            vehicle.drive();
-            vehicle.refuel();
-        }
-
-        sc.close();
+        System.out.println("Original total: " + original.getTotalPrice());
+        System.out.println("Cloned total: " + cloned.getTotalPrice());
     }
 }
